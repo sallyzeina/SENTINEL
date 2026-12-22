@@ -37,11 +37,7 @@ Python · CustomTkinter · Pytest
 
 ## Screenshots
 
-**Password Analyzer**
-
 ![Password Analyzer](sentinel-screenshot1.png)
-
-**Password Generator**
 
 ![Password Generator](sentinel-screenshot2.png)
 
