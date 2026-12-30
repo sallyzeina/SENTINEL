@@ -103,3 +103,8 @@ def test_recommendations_return_list():
 
     assert isinstance(recommendations, list)
     assert len(recommendations) > 0
+
+def test_long_predictable_password_is_not_strong():
+    result = calculate_strength("passwordpassword123!")
+
+    assert result["rating"] == "Weak"

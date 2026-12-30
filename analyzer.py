@@ -1,8 +1,29 @@
+
 from pathlib import Path
+from functools import lru_cache
+
 from entropy import calculate_entropy
 
+
+# Minimum recommended password length
+MIN_LENGTH = 12
+
+# Load common passwords once instead of reading the file repeatedly.
+@lru_cache(maxsize=1)
+def load_common_passwords():
+    password_file = Path(__file__).parent / "common_passwords.txt"
+
+    with open(password_file, "r", encoding="utf-8") as file:
+        return {
+            line.strip().lower()
+            for line in file
+            if line.strip()
+        }
+
+
 def check_length(password):
-    return len(password)>=12
+    return len(password) >= MIN_LENGTH
+
 
 def check_character_types(password):
     return {
@@ -12,52 +33,39 @@ def check_character_types(password):
         "special": any(not c.isalnum() for c in password)
     }
 
-def analyze_password(password):
-    return {
-        "length_ok": check_length(password),
-        "character_types": check_character_types(password),
-        "is_common": is_common_password(password),
-        "estimated_entropy": calculate_entropy(password),
-        "predictable_patterns": detect_predictable_patterns(password)
-    }
-
 
 def is_common_password(password):
-    password_file = Path(__file__).parent / "common_passwords.txt"
+    normalized = password.lower()
+    common_passwords = load_common_passwords()
 
-    with open(password_file, "r", encoding="utf-8") as file:
-        common_passwords = {
-            line.strip().lower()
-            for line in file
-            if line.strip()
-        }
-
-    normalized_password = password.lower()
-
-    # Check exact matches first
-    if normalized_password in common_passwords:
+    if normalized in common_passwords:
         return True
 
-    # Check whether a common password is followed by numbers or symbols
+    # Detect common passwords followed by numbers or symbols.
     for common_password in common_passwords:
-        if normalized_password.startswith(common_password):
+        if normalized.startswith(common_password):
             return True
 
     return False
-    
 
 
 def detect_predictable_patterns(password):
     lowered = password.lower()
     patterns = []
 
-    # Check for common predictable words
-    common_words = ("password", "admin", "welcome", "letmein")
+    common_words = (
+        "password",
+        "admin",
+        "welcome",
+        "letmein",
+        "qwerty",
+        "iloveyou"
+    )
 
     if any(word in lowered for word in common_words):
         patterns.append("Contains a common predictable word.")
 
-    # Check for repeated characters (e.g. 1111 or aaaa)
+    # Detect four or more identical consecutive characters.
     for i in range(len(password) - 3):
         chunk = password[i:i + 4]
 
@@ -65,7 +73,7 @@ def detect_predictable_patterns(password):
             patterns.append("Contains repeated characters.")
             break
 
-    # Check for ascending or descending sequences
+    # Detect ascending and descending sequences.
     sequences = (
         "abcdefghijklmnopqrstuvwxyz",
         "zyxwvutsrqponmlkjihgfedcba",
@@ -80,8 +88,14 @@ def detect_predictable_patterns(password):
     ):
         patterns.append("Contains a sequential character pattern.")
 
-    # Check for keyboard patterns
-    keyboard_sequences = ("qwerty", "asdf", "zxcv")
+    # Detect common keyboard sequences.
+    keyboard_sequences = (
+        "qwerty",
+        "asdf",
+        "zxcv",
+        "qwert",
+        "12345"
+    )
 
     if any(sequence in lowered for sequence in keyboard_sequences):
         patterns.append("Contains a keyboard sequence.")
@@ -89,46 +103,60 @@ def detect_predictable_patterns(password):
     return patterns
 
 
+def analyze_password(password):
+    return {
+        "length_ok": check_length(password),
+        "character_types": check_character_types(password),
+        "is_common": is_common_password(password),
+        "estimated_entropy": calculate_entropy(password),
+        "predictable_patterns": detect_predictable_patterns(password)
+    }
+
+
 def calculate_strength(password):
     results = analyze_password(password)
-    score=0
 
-    if len(password)>=12:
-        score+=25
+    score = 0
+    character_types = results["character_types"]
 
-    if len(password)>=16:
-        score+=10
+    # Length contributes up to 35 points.
+    if len(password) >= 12:
+        score += 20
 
-    character_types= results["character_types"]
-
-    if character_types["uppercase"]:
-        score+=10
-
-    if character_types["lowercase"]:
-        score+=10
-
-    if character_types["digits"]:
+    if len(password) >= 16:
         score += 10
 
-    if character_types["special"]:
+    if len(password) >= 20:
+        score += 5
+
+    # Character variety contributes up to 20 points.
+    score += sum(character_types.values()) * 5
+
+    # Estimated entropy contributes up to 25 points.
+    entropy = results["estimated_entropy"]
+
+    if entropy >= 80:
+        score += 25
+    elif entropy >= 60:
+        score += 20
+    elif entropy >= 40:
         score += 10
 
-    if not results["is_common"]:
-        score += 15
+    # A common password receives a major penalty.
+    if results["is_common"]:
+        score -= 60
 
-    if results["estimated_entropy"] >= 60:
-        score += 10
+    # Predictable patterns reduce the score.
+    score -= 20 * len(results["predictable_patterns"])
 
-    if results["predictable_patterns"]:
-        score -= 40 * len(results["predictable_patterns"])
+    score = max(0, min(score, 100))
 
-    score = max(0, score)
-
+    # Common passwords and predictable patterns cannot be Strong.
     if results["is_common"] or results["predictable_patterns"]:
         rating = "Weak"
-    elif score >= 80:
+    elif score >= 75:
         rating = "Strong"
-    elif score >= 50:
+    elif score >= 45:
         rating = "Moderate"
     else:
         rating = "Weak"
@@ -138,6 +166,7 @@ def calculate_strength(password):
         "rating": rating
     }
 
+
 def generate_recommendations(password):
     results = analyze_password(password)
     recommendations = []
@@ -146,16 +175,17 @@ def generate_recommendations(password):
         recommendations.append(
             "Avoid common passwords. Choose something unpredictable."
         )
-    
+
     for pattern in results["predictable_patterns"]:
-        recommendations.append(pattern + " Try a less predictable combination.")
+        recommendations.append(
+            pattern + " Try a less predictable combination."
+        )
 
     if len(password) < 12:
         recommendations.append(
             "Use at least 12 characters."
         )
-
-    if len(password) < 16:
+    elif len(password) < 16:
         recommendations.append(
             "Consider using 16 or more characters."
         )
@@ -189,8 +219,8 @@ def generate_recommendations(password):
 
     if not recommendations:
         recommendations.append(
-            "No basic improvements detected. Use a unique password and enable multi-factor authentication."
+            "No basic improvements detected. Use a unique password "
+            "and enable multi-factor authentication."
         )
 
     return recommendations
-
