@@ -34,7 +34,7 @@ def generate_password(
         raise ValueError("Select at least two character types.")
 
     if length < len(character_sets):
-        raise ValueError("Password length is too short for selected options.")
+        raise ValueError("Password length is too short.")
 
     # Guarantee at least one character from each selected category.
     password = [
@@ -42,14 +42,13 @@ def generate_password(
         for characters in character_sets
     ]
 
-    # Combine the selected character sets.
     all_characters = "".join(character_sets)
 
     # Fill the remaining positions.
     for _ in range(length - len(password)):
         password.append(secrets.choice(all_characters))
 
-    # Securely shuffle the password.
+    # Shuffle the password securely.
     secrets.SystemRandom().shuffle(password)
 
     return "".join(password)
