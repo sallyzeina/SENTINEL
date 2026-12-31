@@ -16,3 +16,5 @@ htmlcov/
 
 # Environment variables and secrets
 .env
+
+sentinel_settings.json
